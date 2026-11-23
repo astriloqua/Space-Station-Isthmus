@@ -290,15 +290,17 @@ public sealed class MindSystem : SharedMindSystem
 
         Dirty(mindId, mind);
 
-        if (_players.TryGetSessionById(mind.UserId, out var oldSession))
-        {
-            _players.SetAttachedEntity(oldSession, null);
-            _pvsOverride.RemoveSessionOverride(mindId, oldSession);
-        }
         if (userId != null && !_players.TryGetPlayerData(userId.Value, out _))
         {
             Log.Error($"Attempted to set mind user to invalid value {userId}");
             return;
+        }
+
+        // Clear any existing entity attachment
+        if (_players.TryGetSessionById(mind.UserId, out var oldSession))
+        {
+            _players.SetAttachedEntity(oldSession, null);
+            _pvsOverride.RemoveSessionOverride(mindId, oldSession);
         }
 
         if (mind.Session != null)

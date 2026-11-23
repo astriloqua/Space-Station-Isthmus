@@ -385,19 +385,13 @@ namespace Content.Server.Atmos.EntitySystems
             if (!Resolve(uid, ref flammable))
                 return;
 
-            if (!flammable.OnFire || !_actionBlockerSystem.CanInteract(uid, null) || flammable.Resisting)
+            if (!flammable.OnFire || flammable.Resisting || !_actionBlockerSystem.CanInteract(uid, null))
                 return;
 
-            flammable.ResistCompleteTime = _timing.CurTime + flammable.ResistCompleteTime;
+            flammable.ResistCompleteTime = _timing.CurTime + flammable.ResistTime;
 
             _popup.PopupEntity(Loc.GetString("flammable-component-resist-message"), uid, uid);
             _stunSystem.TryParalyze(uid, flammable.ResistTime, true);
-        }
-
-        private void FinishResist(EntityUid uid, FlammableComponent flammable)
-        {
-            flammable.ResistCompleteTime = null;
-            AdjustFireStacks(uid, flammable.FirestackFade * 10f, flammable);
         }
 
         public override void Update(float frameTime)
@@ -436,8 +430,9 @@ namespace Content.Server.Atmos.EntitySystems
                     continue;
                 }
 
-                if (curTime >= flammable.ResistCompleteTime)
-                    FinishResist(uid, flammable);
+                // Check if we finished resisting.
+                if (curTime > flammable.ResistCompleteTime)
+                    flammable.ResistCompleteTime = null;
 
                 // Slowly dry ourselves off if wet.
                 if (flammable.FireStacks < 0)
@@ -488,7 +483,7 @@ namespace Content.Server.Atmos.EntitySystems
 
                     _damageableSystem.TryChangeDamage(uid, flammable.Damage * flammable.FireStacks * multiplier, interruptsDoAfters: false);
 
-                    AdjustFireStacks(uid, flammable.FirestackFade * (flammable.Resisting ? 10f : 1f), flammable, flammable.OnFire);
+                    AdjustFireStacks(uid, flammable.FirestackFade * (flammable.Resisting ? 15f : 1f), flammable, flammable.OnFire);
                 }
                 else
                 {

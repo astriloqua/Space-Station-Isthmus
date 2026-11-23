@@ -1,20 +1,19 @@
-using System.ComponentModel;
 using Content.Server.Light.EntitySystems;
 using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
-using Component = Robust.Shared.GameObjects.Component;
-
 
 namespace Content.Server.Light.Components;
 
 /// <summary>
-///  Causes <see cref="PoweredLightComponent"/> to blink
+/// Makes an entity with <see cref="PoweredLightComponent"/> toggle itself on and off.
 /// </summary>
 [RegisterComponent, AutoGenerateComponentPause, Access(typeof(PoweredLightSystem))]
 public sealed partial class BlinkingPoweredLightComponent : Component
 {
     /// <summary>
-    /// Time on which the blinking stops and component is cleared, or null for infinite blinking.
+    /// The time at which this component will remove itself, stopping the blinking.
+    /// If null then this light will keep blinking forever.
     /// </summary>
-    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer))]
+    [AutoPausedField]
     public TimeSpan? StopBlinkingTime;
 }

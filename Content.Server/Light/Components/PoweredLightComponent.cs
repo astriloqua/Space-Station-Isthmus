@@ -44,8 +44,6 @@ namespace Content.Server.Light.Components
         [ViewVariables]
         public bool CurrentLit;
         [ViewVariables]
-        public bool IsBlinking;
-        [ViewVariables]
         public TimeSpan LastThunk;
         [ViewVariables]
         public TimeSpan? LastGhostBlink;

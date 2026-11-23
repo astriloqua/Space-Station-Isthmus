@@ -102,8 +102,6 @@ namespace Content.Server.Flash
 
             _charges.UseCharge(uid, charges);
             _audio.PlayPvs(comp.Sound, uid);
-            comp.Flashing = true;
-            _appearance.SetData(uid, FlashVisuals.Flashing, true);
 
             if (_charges.IsEmpty(uid, charges))
             {

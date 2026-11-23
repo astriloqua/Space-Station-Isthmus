@@ -1,4 +1,3 @@
-using Content.Server.Database.Migrations.Postgres;
 using Content.Server.DeviceLinking.Events;
 using Content.Server.DeviceLinking.Systems;
 using Content.Server.DeviceNetwork;
@@ -66,21 +65,18 @@ namespace Content.Server.Light.EntitySystems
             SubscribeLocalEvent<PoweredLightComponent, PoweredLightDoAfterEvent>(OnDoAfter);
             SubscribeLocalEvent<PoweredLightComponent, EmpPulseEvent>(OnEmpPulse);
 
-            SubscribeLocalEvent<BlinkingPoweredLightComponent, ComponentStartup>(OnBlinkingStartup);
+            SubscribeLocalEvent<BlinkingPoweredLightComponent, MapInitEvent>(OnBlinkingMapInit);
             SubscribeLocalEvent<BlinkingPoweredLightComponent, ComponentShutdown>(OnBlinkingShutdown);
+        }
+
+        private void OnBlinkingMapInit(Entity<BlinkingPoweredLightComponent> ent, ref MapInitEvent args)
+        {
+            _appearance.SetData(ent, PoweredLightVisuals.Blinking, true);
         }
 
         private void OnBlinkingShutdown(Entity<BlinkingPoweredLightComponent> ent, ref ComponentShutdown args)
         {
-            if (TerminatingOrDeleted(ent))
-                return;
-
             _appearance.SetData(ent, PoweredLightVisuals.Blinking, false);
-        }
-
-        private void OnBlinkingStartup(Entity<BlinkingPoweredLightComponent> ent, ref ComponentStartup args)
-        {
-            _appearance.SetData(ent, PoweredLightVisuals.Blinking, true);
         }
 
         private void OnInit(EntityUid uid, PoweredLightComponent light, ComponentInit args)
@@ -327,28 +323,20 @@ namespace Content.Server.Light.EntitySystems
         private void OnGhostBoo(EntityUid uid, PoweredLightComponent light, GhostBooEvent args)
         {
             if (light.IgnoreGhostsBoo || HasComp<BlinkingPoweredLightComponent>(uid))
-                return;
+                return; // The light is immune or already blinking.
 
             // check cooldown first to prevent abuse
-            var time = _gameTiming.CurTime;
-            if (light.LastGhostBlink != null)
-            {
-                if (time <= light.LastGhostBlink + light.GhostBlinkingCooldown)
-                    return;
-            }
+            var curTime = _gameTiming.CurTime;
+            if (light.LastGhostBlink != null && curTime <= light.LastGhostBlink + light.GhostBlinkingCooldown)
+                return;
 
-            light.LastGhostBlink = time;
+            light.LastGhostBlink = curTime;
 
-            StartBlinking(uid, light.GhostBlinkingTime);
+            var blinkingComp = EnsureComp<BlinkingPoweredLightComponent>(uid);
+            blinkingComp.StopBlinkingTime = curTime + light.GhostBlinkingTime;
 
             args.Handled = true;
         }
-
-        private void StartBlinking(EntityUid uid, TimeSpan? dur)
-        {
-            EnsureComp<BlinkingPoweredLightComponent>(uid).StopBlinkingTime = _gameTiming.CurTime + dur;
-        }
-
 
         public override void Update(float frameTime)
         {
@@ -356,9 +344,9 @@ namespace Content.Server.Light.EntitySystems
 
             var curTime = _gameTiming.CurTime;
             var query = EntityQueryEnumerator<BlinkingPoweredLightComponent>();
-            while (query.MoveNext(out var uid, out var blinking))
+            while (query.MoveNext(out var uid, out var blinkingComp))
             {
-                if (blinking.StopBlinkingTime is { } stop && curTime >= stop)
+                if (curTime > blinkingComp.StopBlinkingTime)
                     RemCompDeferred<BlinkingPoweredLightComponent>(uid);
             }
         }
@@ -372,19 +360,6 @@ namespace Content.Server.Light.EntitySystems
                 return;
 
             UpdateLight(uid, component);
-        }
-
-        public void ToggleBlinkingLight(EntityUid uid, PoweredLightComponent light, bool isNowBlinking)
-        {
-            if (light.IsBlinking == isNowBlinking)
-                return;
-
-            light.IsBlinking = isNowBlinking;
-
-            if (!EntityManager.TryGetComponent(uid, out AppearanceComponent? appearance))
-                return;
-
-            _appearance.SetData(uid, PoweredLightVisuals.Blinking, isNowBlinking, appearance);
         }
 
         private void OnSignalReceived(EntityUid uid, PoweredLightComponent component, ref SignalReceivedEvent args)
