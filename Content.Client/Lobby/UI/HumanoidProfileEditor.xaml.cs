@@ -1994,9 +1994,9 @@ namespace Content.Client.Lobby.UI
             // Reset the whole UI and delete caches
             if (reload)
             {
-                foreach (var tab in TraitsTabs.Tabs)
+                foreach (var tab in TraitsTabs.Tabs.ToList())
                     TraitsTabs.RemoveTab(tab);
-                _loadoutPreferences.Clear();
+                _traitPreferences.Clear();
             }
 
 
@@ -2328,7 +2328,7 @@ namespace Content.Client.Lobby.UI
             // Reset the whole UI and delete caches
             if (reload)
             {
-                foreach (var tab in LoadoutsTabs.Tabs)
+                foreach (var tab in LoadoutsTabs.Tabs.ToList())
                     LoadoutsTabs.RemoveTab(tab);
                 foreach (var uid in _dummyLoadouts)
                     _entManager.QueueDeleteEntity(uid.Value);
