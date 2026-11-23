@@ -29,6 +29,8 @@ using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Events;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Random;
+using Robust.Shared.Timing;
+
 
 namespace Content.Server.Atmos.EntitySystems
 {
@@ -49,6 +51,7 @@ namespace Content.Server.Atmos.EntitySystems
         [Dependency] private readonly UseDelaySystem _useDelay = default!;
         [Dependency] private readonly AudioSystem _audio = default!;
         [Dependency] private readonly IRobustRandom _random = default!;
+        [Dependency] private readonly IGameTiming _timing = default!;
 
         private EntityQuery<InventoryComponent> _inventoryQuery;
         private EntityQuery<PhysicsComponent> _physicsQuery;
@@ -309,6 +312,8 @@ namespace Content.Server.Atmos.EntitySystems
                 return;
 
             RemCompDeferred<OnFireComponent>(uid);
+
+            flammable.ResistCompleteTime = null;
             if (!flammable.OnFire)
                 return;
 
@@ -383,18 +388,16 @@ namespace Content.Server.Atmos.EntitySystems
             if (!flammable.OnFire || !_actionBlockerSystem.CanInteract(uid, null) || flammable.Resisting)
                 return;
 
-            flammable.Resisting = true;
+            flammable.ResistCompleteTime = _timing.CurTime + flammable.ResistCompleteTime;
 
             _popup.PopupEntity(Loc.GetString("flammable-component-resist-message"), uid, uid);
-            _stunSystem.TryParalyze(uid, TimeSpan.FromSeconds(2f), true);
+            _stunSystem.TryParalyze(uid, flammable.ResistTime, true);
+        }
 
-            // TODO FLAMMABLE: Make this not use TimerComponent...
-            uid.SpawnTimer(2000, () =>
-            {
-                flammable.Resisting = false;
-                flammable.FireStacks -= flammable.FirestackFade * 10f;
-                UpdateAppearance(uid, flammable);
-            });
+        private void FinishResist(EntityUid uid, FlammableComponent flammable)
+        {
+            flammable.ResistCompleteTime = null;
+            AdjustFireStacks(uid, flammable.FirestackFade * 10f, flammable);
         }
 
         public override void Update(float frameTime)
@@ -421,6 +424,8 @@ namespace Content.Server.Atmos.EntitySystems
 
             _timer -= UpdateTime;
 
+            var curTime = _timing.CurTime;
+
             // TODO: This needs cleanup to take off the crust from TemperatureComponent and shit.
             var query = EntityQueryEnumerator<OnFireComponent>();
             while (query.MoveNext(out var uid, out _))
@@ -430,6 +435,9 @@ namespace Content.Server.Atmos.EntitySystems
                     RemCompDeferred<OnFireComponent>(uid);
                     continue;
                 }
+
+                if (curTime >= flammable.ResistCompleteTime)
+                    FinishResist(uid, flammable);
 
                 // Slowly dry ourselves off if wet.
                 if (flammable.FireStacks < 0)

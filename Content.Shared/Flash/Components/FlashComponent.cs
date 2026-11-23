@@ -1,6 +1,8 @@
 using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
 using Robust.Shared.Serialization;
+using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
+
 
 namespace Content.Shared.Flash.Components
 {
@@ -42,6 +44,9 @@ namespace Content.Shared.Flash.Components
 
         [DataField]
         public float Probability = 1f;
+
+        [DataField]
+        public TimeSpan FlashingTime = TimeSpan.FromSeconds(0.4);
     }
 
     [Serializable, NetSerializable]

@@ -24,6 +24,8 @@ using Robust.Shared.Random;
 using InventoryComponent = Content.Shared.Inventory.InventoryComponent;
 using Content.Shared.Traits.Assorted.Components;
 using Content.Shared.Eye.Blinding.Systems;
+using Robust.Shared.Timing;
+
 
 namespace Content.Server.Flash
 {
@@ -42,6 +44,7 @@ namespace Content.Server.Flash
         [Dependency] private readonly IRobustRandom _random = default!;
         [Dependency] private readonly StatusEffectsSystem _statusEffectsSystem = default!;
         [Dependency] private readonly BlindableSystem _blindingSystem = default!;
+        [Dependency] private readonly IGameTiming _timing = default!;
 
         public override void Initialize()
         {
@@ -90,7 +93,7 @@ namespace Content.Server.Flash
 
         private bool UseFlash(EntityUid uid, FlashComponent comp)
         {
-            if (comp.Flashing)
+            if (HasComp<ActiveFlashComponent>(uid))
                 return false;
 
             TryComp<LimitedChargesComponent>(uid, out var charges);
@@ -109,13 +112,24 @@ namespace Content.Server.Flash
                 _popup.PopupEntity(Loc.GetString("flash-component-becomes-empty"), uid);
             }
 
-            uid.SpawnTimer(400, () =>
-            {
-                _appearance.SetData(uid, FlashVisuals.Flashing, false);
-                comp.Flashing = false;
-            });
+            EnsureComp<ActiveFlashComponent>(uid).ActiveUntil = _timing.CurTime + comp.FlashingTime;
+            _appearance.SetData(uid, FlashVisuals.Flashing, true);
 
             return true;
+        }
+
+        public override void Update(float frameTime)
+        {
+            base.Update(frameTime);
+            var curTime = _timing.CurTime;
+            var query = EntityQueryEnumerator<ActiveFlashComponent>();
+            while (query.MoveNext(out var uid, out var active))
+            {
+                if (curTime < active.ActiveUntil)
+                    continue;
+                _appearance.SetData(uid, FlashVisuals.Flashing, false);
+                RemCompDeferred<ActiveFlashComponent>(uid);
+            }
         }
 
         public void Flash(EntityUid target,

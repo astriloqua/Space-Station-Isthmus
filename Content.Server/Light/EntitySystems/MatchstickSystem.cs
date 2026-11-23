@@ -10,6 +10,8 @@ using Robust.Server.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Player;
+using Robust.Shared.Timing;
+
 
 namespace Content.Server.Light.EntitySystems
 {
@@ -21,6 +23,7 @@ namespace Content.Server.Light.EntitySystems
         [Dependency] private readonly SharedItemSystem _item = default!;
         [Dependency] private readonly SharedPointLightSystem _lights = default!;
         [Dependency] private readonly TransformSystem _transformSystem = default!;
+        [Dependency] private readonly IGameTiming _timing = default!;
 
         private readonly HashSet<Entity<MatchstickComponent>> _litMatches = new();
 
@@ -41,20 +44,29 @@ namespace Content.Server.Light.EntitySystems
         {
             base.Update(frameTime);
 
+            var curTime = _timing.CurTime;
             foreach (var match in _litMatches)
             {
                 if (match.Comp.CurrentState != SmokableState.Lit || Paused(match) || match.Comp.Deleted)
                     continue;
 
+                if (curTime >= match.Comp.TimeMatchWillBurnOut)
+                {
+                    SetState(match, SmokableState.Burnt);
+                    continue;
+                }
+
                 var xform = Transform(match);
 
                 if (xform.GridUid is not {} gridUid)
-                    return;
+                    continue;
 
                 var position = _transformSystem.GetGridOrMapTilePosition(match, xform);
 
                 _atmosphereSystem.HotspotExpose(gridUid, position, 400, 50, match, true);
             }
+
+            _litMatches.RemoveWhere(static match => match.Comp.CurrentState != SmokableState.Lit);
         }
 
         private void OnInteractUsing(Entity<MatchstickComponent> ent, ref InteractUsingEvent args)
@@ -86,12 +98,8 @@ namespace Content.Server.Light.EntitySystems
 
             // Change state
             SetState((matchstick, component), SmokableState.Lit);
+            component.TimeMatchWillBurnOut = _timing.CurTime + TimeSpan.FromSeconds(component.Duration);
             _litMatches.Add(matchstick);
-            matchstick.Owner.SpawnTimer(component.Duration * 1000, delegate
-            {
-                SetState((matchstick, component), SmokableState.Burnt);
-                _litMatches.Remove(matchstick);
-            });
         }
 
         public override bool SetState(Entity<MatchstickComponent> ent, SmokableState value)

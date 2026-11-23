@@ -2,14 +2,25 @@ using Content.Shared.Alert;
 using Content.Shared.Damage;
 using Robust.Shared.Physics.Collision.Shapes;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
+
 
 namespace Content.Server.Atmos.Components
 {
-    [RegisterComponent]
+    [RegisterComponent, AutoGenerateComponentPause]
     public sealed partial class FlammableComponent : Component
     {
+        [ViewVariables]
+        public bool Resisting => ResistCompleteTime.HasValue;
+
+        /// <summary>
+        /// When the active resist ends and fire stacks are removed, or null if not resisting.
+        /// </summary>
+        [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+        public TimeSpan? ResistCompleteTime;
+
         [DataField]
-        public bool Resisting;
+        public TimeSpan ResistTime = TimeSpan.FromSeconds(2);
 
         [ViewVariables(VVAccess.ReadWrite)]
         [DataField]

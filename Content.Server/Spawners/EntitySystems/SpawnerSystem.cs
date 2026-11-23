@@ -2,26 +2,40 @@ using System.Threading;
 using Content.Server.Spawners.Components;
 using Robust.Shared.Random;
 using Content.Shared.Friends.Components; // Shitmed Change
-using Content.Shared._Shitmed.Spawners.EntitySystems; // Shitmed Change
+using Content.Shared._Shitmed.Spawners.EntitySystems;
+using Robust.Shared.Timing; // Shitmed Change
 
 namespace Content.Server.Spawners.EntitySystems;
 
 public sealed class SpawnerSystem : EntitySystem
 {
     [Dependency] private readonly IRobustRandom _random = default!;
+    [Dependency] private readonly IGameTiming _timing = default!;
 
     public override void Initialize()
     {
         base.Initialize();
-        SubscribeLocalEvent<TimedSpawnerComponent, ComponentInit>(OnSpawnerInit);
+        SubscribeLocalEvent<TimedSpawnerComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<TimedSpawnerComponent, ComponentShutdown>(OnTimedSpawnerShutdown);
     }
 
-    private void OnSpawnerInit(EntityUid uid, TimedSpawnerComponent component, ComponentInit args)
+    private void OnMapInit(Entity<TimedSpawnerComponent> ent, ref MapInitEvent args)
     {
-        component.TokenSource?.Cancel();
-        component.TokenSource = new CancellationTokenSource();
-        uid.SpawnRepeatingTimer(TimeSpan.FromSeconds(component.IntervalSeconds), () => OnTimerFired(uid, component), component.TokenSource.Token);
+        ent.Comp.NextFire = _timing.CurTime + TimeSpan.FromSeconds(ent.Comp.IntervalSeconds);
+    }
+
+    public override void Update(float frameTime)
+    {
+        base.Update(frameTime);
+        var curTime = _timing.CurTime;
+        var query = EntityQueryEnumerator<TimedSpawnerComponent>();
+        while (query.MoveNext(out var uid, out var spawner))
+        {
+            if (curTime < spawner.NextFire)
+                continue;
+            spawner.NextFire += TimeSpan.FromSeconds(spawner.IntervalSeconds);
+            OnTimerFired(uid, spawner);
+        }
     }
 
     private void OnTimerFired(EntityUid uid, TimedSpawnerComponent component)

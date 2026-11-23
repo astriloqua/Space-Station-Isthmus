@@ -1,3 +1,4 @@
+using Content.Server.Database.Migrations.Postgres;
 using Content.Server.DeviceLinking.Events;
 using Content.Server.DeviceLinking.Systems;
 using Content.Server.DeviceNetwork;
@@ -64,6 +65,22 @@ namespace Content.Server.Light.EntitySystems
 
             SubscribeLocalEvent<PoweredLightComponent, PoweredLightDoAfterEvent>(OnDoAfter);
             SubscribeLocalEvent<PoweredLightComponent, EmpPulseEvent>(OnEmpPulse);
+
+            SubscribeLocalEvent<BlinkingPoweredLightComponent, ComponentStartup>(OnBlinkingStartup);
+            SubscribeLocalEvent<BlinkingPoweredLightComponent, ComponentShutdown>(OnBlinkingShutdown);
+        }
+
+        private void OnBlinkingShutdown(Entity<BlinkingPoweredLightComponent> ent, ref ComponentShutdown args)
+        {
+            if (TerminatingOrDeleted(ent))
+                return;
+
+            _appearance.SetData(ent, PoweredLightVisuals.Blinking, false);
+        }
+
+        private void OnBlinkingStartup(Entity<BlinkingPoweredLightComponent> ent, ref ComponentStartup args)
+        {
+            _appearance.SetData(ent, PoweredLightVisuals.Blinking, true);
         }
 
         private void OnInit(EntityUid uid, PoweredLightComponent light, ComponentInit args)
@@ -309,7 +326,7 @@ namespace Content.Server.Light.EntitySystems
 
         private void OnGhostBoo(EntityUid uid, PoweredLightComponent light, GhostBooEvent args)
         {
-            if (light.IgnoreGhostsBoo)
+            if (light.IgnoreGhostsBoo || HasComp<BlinkingPoweredLightComponent>(uid))
                 return;
 
             // check cooldown first to prevent abuse
@@ -322,13 +339,28 @@ namespace Content.Server.Light.EntitySystems
 
             light.LastGhostBlink = time;
 
-            ToggleBlinkingLight(uid, light, true);
-            uid.SpawnTimer(light.GhostBlinkingTime, () =>
-            {
-                ToggleBlinkingLight(uid, light, false);
-            });
+            StartBlinking(uid, light.GhostBlinkingTime);
 
             args.Handled = true;
+        }
+
+        private void StartBlinking(EntityUid uid, TimeSpan? dur)
+        {
+            EnsureComp<BlinkingPoweredLightComponent>(uid).StopBlinkingTime = _gameTiming.CurTime + dur;
+        }
+
+
+        public override void Update(float frameTime)
+        {
+            base.Update(frameTime);
+
+            var curTime = _gameTiming.CurTime;
+            var query = EntityQueryEnumerator<BlinkingPoweredLightComponent>();
+            while (query.MoveNext(out var uid, out var blinking))
+            {
+                if (blinking.StopBlinkingTime is { } stop && curTime >= stop)
+                    RemCompDeferred<BlinkingPoweredLightComponent>(uid);
+            }
         }
 
         private void OnPowerChanged(EntityUid uid, PoweredLightComponent component, ref PowerChangedEvent args)
